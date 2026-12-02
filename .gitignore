@@ -1,21 +1,25 @@
-# Python-generated files
-__pycache__/
+# Python-generated files and caches (all levels)
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
 *.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
+**/*.egg-info/
+**/build/
+**/dist/
+**/wheels/
+**/.coverage
 
-# Virtual environments
-.venv
+# Virtual environments, local data, and logs (all levels)
+**/.venv/
+**/data/
+**/logs/
 
-# Folders 
-data/
-logs/
-
-
-# Heavy output files
-
-*.pdf
-*.html
-
+# Temporary and generated presentation artifacts
+**/*.tmp
+**/*.temp
+**/*.swp
+**/*~
+**/.DS_Store
+**/*.pdf
+**/*.html
