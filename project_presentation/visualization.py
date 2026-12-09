@@ -43,7 +43,7 @@ def plot_joint_features(
     df: pd.DataFrame,
     x_col: str,
     y_col: str,
-    group_col: str,
+    group_col: str | None,
     *,
     row_col: str | None = None,
     threshold_row: float | None = None,
@@ -52,11 +52,12 @@ def plot_joint_features(
     sample_size: int | None = 200_000,
     quantile: float = 0.9,
 ) -> tuple[Figure, np.ndarray]:
-    """Plot one feature pair by category, optionally split into threshold panels.
+    """Plot one feature pair, optionally grouped and split into threshold panels.
 
     Row panels use <= and > threshold_row; column panels use consecutive
-    half-open intervals in threshold_col. Sampling is per category. Scatter
-    and joint KDE are clipped at global and per-category panel quantiles;
+    half-open intervals in threshold_col. Sampling is per category (or across
+    all rows when group_col is None). Scatter and joint KDE are clipped at
+    global and per-category panel quantiles;
     marginal histograms use the sampled panel data with global bin ranges.
     Returns the figure and a 2-D array of joint axes.
     """
@@ -86,6 +87,13 @@ def plot_joint_features(
     data = df[columns].dropna().copy()
     if data.empty:
         raise ValueError('No rows have all required values.')
+    plot_group_col = group_col
+    if plot_group_col is None:
+        plot_group_col = '__plot_group'
+        while plot_group_col in data.columns:
+            plot_group_col += '_'
+        data[plot_group_col] = 'All data'
+
     numeric_cols = list(dict.fromkeys(c for c in (x_col, y_col, row_col, col_col) if c is not None))
     for col in numeric_cols:
         data[col] = pd.to_numeric(data[col], errors='raise')
@@ -95,9 +103,9 @@ def plot_joint_features(
     if sample_size is not None:
         data = pd.concat([
             group.sample(n=min(len(group), sample_size), random_state=42)
-            for _, group in data.groupby(group_col, sort=False, observed=True)
+            for _, group in data.groupby(plot_group_col, sort=False, observed=True)
         ])
-    categories = list(pd.unique(data[group_col]))
+    categories = list(pd.unique(data[plot_group_col]))
     colours = sns.color_palette('pastel', n_colors=len(categories))
     palette = dict(zip(categories, colours))
     marker_shapes = ['o', 's', '^', 'D', 'v', 'P']
@@ -140,7 +148,7 @@ def plot_joint_features(
                     ax.text(0.5, 0.5, 'No data', ha='center', va='center', transform=ax.transAxes)
                     continue
 
-                cuts = subset.groupby(group_col, observed=True)[[x_col, y_col]].transform(
+                cuts = subset.groupby(plot_group_col, observed=True)[[x_col, y_col]].transform(
                     lambda values: values.quantile(quantile)
                 )
                 scatter = subset[
@@ -155,12 +163,12 @@ def plot_joint_features(
                     )
                 if not scatter.empty:
                     sns.scatterplot(
-                        data=scatter, x=x_col, y=y_col, hue=group_col, style=group_col,
+                        data=scatter, x=x_col, y=y_col, hue=plot_group_col, style=plot_group_col,
                         palette=palette, markers=markers, ax=ax, alpha=0.4, s=15, linewidth=0,
                     )
                     kde_groups = []
                     skipped = []
-                    for category, group in scatter.groupby(group_col, sort=False, observed=True):
+                    for category, group in scatter.groupby(plot_group_col, sort=False, observed=True):
                         points = group[[x_col, y_col]].to_numpy(dtype=float)
                         if len(points) < 3 or np.linalg.matrix_rank(points - points.mean(axis=0)) < 2:
                             skipped.append(category)
@@ -174,21 +182,25 @@ def plot_joint_features(
                         )
                     if kde_groups:
                         sns.kdeplot(
-                            data=pd.concat(kde_groups), x=x_col, y=y_col, hue=group_col, palette=palette,
+                            data=pd.concat(kde_groups), x=x_col, y=y_col,
+                            hue=plot_group_col, palette=palette,
                             ax=ax, levels=[0.1, 0.25, 0.5, 0.75, 0.9], alpha=0.8, legend=False,
                         )
-                    sns.move_legend(
-                        ax, loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0,
-                        title=group_col, framealpha=0.9, edgecolor='0.7',
-                    )
+                    if group_col is None:
+                        ax.get_legend().remove()
+                    else:
+                        sns.move_legend(
+                            ax, loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0,
+                            title=group_col, framealpha=0.9, edgecolor='0.7',
+                        )
                 sns.histplot(
-                    data=subset, x=x_col, hue=group_col, ax=ax_x, palette=palette,
+                    data=subset, x=x_col, hue=plot_group_col, ax=ax_x, palette=palette,
                     element='step', fill=False, linewidth=2,
                     binrange=(x_min, x_lim) if x_min < x_lim else None,
                     kde=subset[x_col].nunique() > 1, legend=False,
                 )
                 sns.histplot(
-                    data=subset, y=y_col, hue=group_col, ax=ax_y, palette=palette,
+                    data=subset, y=y_col, hue=plot_group_col, ax=ax_y, palette=palette,
                     element='step', fill=False, linewidth=2,
                     binrange=(y_min, y_lim) if y_min < y_lim else None,
                     kde=subset[y_col].nunique() > 1, legend=False,

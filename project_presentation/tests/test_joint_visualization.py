@@ -60,6 +60,19 @@ class JointFeaturePlotTests(unittest.TestCase):
         ])[['x', 'y']].to_numpy()
         np.testing.assert_allclose(actual, expected)
 
+    def test_plot_without_grouping(self):
+        rng = np.random.default_rng(12)
+        df = pd.DataFrame({
+            'x': rng.normal(size=40),
+            'y': rng.normal(size=40),
+            'unused_category': np.tile(['a', 'b'], 20),
+        })
+        _, axes = plot_joint_features(
+            df, 'x', 'y', None, sample_size=10, quantile=1,
+        )
+        self.assertEqual(len(axes[0, 0].collections[0].get_offsets()), 10)
+        self.assertIsNone(axes[0, 0].get_legend())
+
     def test_invalid_thresholds_are_rejected(self):
         df = pd.DataFrame({'x': [1], 'y': [2], 'category': ['a'], 'column': [0]})
         with self.assertRaisesRegex(ValueError, 'provided together'):
