@@ -38,3 +38,27 @@ data within global bin ranges. Set `sample_size=None, quantile=1` to avoid
 sampling and quantile clipping. Groups too small or singular for joint KDE
 are still plotted as points, with a warning. The function returns a Matplotlib
 figure and a two-dimensional array of joint axes.
+
+## Background-subtracted pair-feature maps
+
+`plot_pair_feature_excess` bins on-time and off-time pairs on the same two
+feature axes, scales off-time counts by the number of off-time windows, and
+plots the signed bin-by-bin excess:
+
+```python
+from visualization import plot_pair_feature_excess
+
+ax = plot_pair_feature_excess(
+    on_pairs,
+    off_pairs.loc[off_pairs["false_ibd"] == 0],
+    n_off_windows=10,
+    x_col="E_1",
+    y_col="E_2",
+    bins=50,
+)
+```
+
+Positive bins indicate an on-time excess; negative bins indicate more
+exposure-normalized off-time candidates. This estimates excess over accidental
+background only. The function returns the Matplotlib axes; use `ax.figure` to
+save the plot.

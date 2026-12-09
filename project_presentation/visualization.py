@@ -7,6 +7,7 @@ import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.colors import TwoSlopeNorm
 from matplotlib.figure import Figure
 
 
@@ -37,6 +38,8 @@ _JOINT_STYLE = {
     'lines.linewidth': 1.5,
     'lines.markersize': 4,
 }
+
+plt.rcParams.update(_JOINT_STYLE)
 
 
 def plot_joint_features(
@@ -348,6 +351,70 @@ def plot_pair_energy_distribution(
     ax_counts.figure.tight_layout()
     plt.show()
     return ax_counts, ax_excess
+
+
+def plot_pair_feature_excess(
+    on_pairs: pd.DataFrame,
+    off_pairs: pd.DataFrame,
+    *,
+    n_off_windows: int,
+    x_col: str = 'E_1',
+    y_col: str = 'E_2',
+    bins: int = 50,
+    ax: Axes | None = None,
+) -> Axes:
+    """Plot the 2D on-time excess over exposure-normalized off-time pairs."""
+    required_columns = {x_col, y_col}
+    for name, pairs in (('on_pairs', on_pairs), ('off_pairs', off_pairs)):
+        missing = required_columns.difference(pairs.columns)
+        if missing:
+            raise KeyError(f"{name} is missing required columns: {sorted(missing)}")
+    if not isinstance(n_off_windows, (int, np.integer)) or n_off_windows < 1:
+        raise ValueError('n_off_windows must be a positive integer.')
+    if not isinstance(bins, (int, np.integer)) or bins < 1:
+        raise ValueError('bins must be a positive integer.')
+
+    def get_points(pairs: pd.DataFrame) -> np.ndarray:
+        values = pairs[[x_col, y_col]].apply(pd.to_numeric, errors='raise').dropna().to_numpy(dtype=float)
+        if not np.isfinite(values).all():
+            raise ValueError(f"{x_col!r} and {y_col!r} must contain only finite values.")
+        return values
+
+    on_points = get_points(on_pairs)
+    off_points = get_points(off_pairs)
+    if on_points.size + off_points.size == 0:
+        raise ValueError('No pair values are available to plot.')
+
+    all_points = np.concatenate((on_points, off_points), axis=0)
+    x_edges = np.histogram_bin_edges(all_points[:, 0], bins=bins)
+    y_edges = np.histogram_bin_edges(all_points[:, 1], bins=bins)
+    on_counts, _, _ = np.histogram2d(
+        on_points[:, 0], on_points[:, 1], bins=(x_edges, y_edges)
+    )
+    off_counts_raw, _, _ = np.histogram2d(
+        off_points[:, 0], off_points[:, 1], bins=(x_edges, y_edges)
+    )
+
+    excess = on_counts - off_counts_raw / n_off_windows
+    limit = float(np.max(np.abs(excess)))
+    if limit == 0:
+        limit = 1.0
+    norm = TwoSlopeNorm(vmin=-limit, vcenter=0, vmax=limit)
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 6))
+    mesh = ax.pcolormesh(
+        x_edges, y_edges, excess.T, cmap='RdBu_r', norm=norm, shading='auto'
+    )
+    ax.figure.colorbar(
+        mesh, ax=ax, label='On-time − normalized off-time counts'
+    )
+    ax.set_xlabel(x_col)
+    ax.set_ylabel(y_col)
+    ax.set_title(f'Background-subtracted {x_col} vs {y_col}')
+    ax.figure.tight_layout()
+    plt.show()
+    return ax
 
 
 def plot_coincidence_time(df, unit_conversion=1000):
